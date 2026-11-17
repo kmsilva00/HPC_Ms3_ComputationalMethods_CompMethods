@@ -4,7 +4,9 @@ import pytest
 import scipy.linalg as sla
 
 from dcmg import (Network, BuckConverter, Line, ResistiveLoad, ConstantPowerLoad,
-                  OpenLoopPWM, SlidingModeDroop, SecondaryVoltageControl, simulate)
+                  OpenLoopPWM, SlidingModeDroop, SecondaryVoltageControl, simulate,
+                  SampledMode, LinearizedProjectionMode, NonExactZeroCrossingMode,
+                  IllinoisRootFinder, ReducedOrderMode, EventDrivenMode)
 from dcmg.topologies import single_buck, parallel_bucks, meshed_grid
 from dcmg.analysis import equilibrium, eigenvalues, buck_cpl_stability_margin
 from dcmg.partition import (partition_metis, distributed_plan,
@@ -121,6 +123,36 @@ def test_three_integrators_agree():
     for m in ("sampled", "averaged"):
         assert out[m][0] == pytest.approx(out["hybrid"][0], abs=0.02)
         np.testing.assert_allclose(out[m][1], out["hybrid"][1], atol=0.05)
+
+
+def test_switching_modes_are_pluggable():
+    s = single_buck(R_load=10.0)[0].assemble()
+    controller = OpenLoopPWM([0], 0.3, fs=20e3)
+    named = simulate(s, [controller], 100e-6, mode="sampled", dt=1e-6)
+    strategy = simulate(s, [OpenLoopPWM([0], 0.3, fs=20e3)], 100e-6,
+                        mode=SampledMode(), dt=1e-6)
+    np.testing.assert_allclose(named.x, strategy.x)
+    projected = simulate(s, [OpenLoopPWM([0], 0.3, fs=20e3)], 100e-6,
+                         mode=LinearizedProjectionMode(), dt=1e-6)
+    assert projected.n_steps > 0
+
+
+def test_illinois_and_reduced_fidelity_modes():
+    s = single_buck(R_load=10.0)[0].assemble()
+    exact = simulate(
+        s, [OpenLoopPWM([0], 0.3, fs=20e3)], 1e-3,
+        mode=EventDrivenMode(root_finder=IllinoisRootFinder()), dt=1e-5,
+    )
+    non_exact = simulate(
+        s, [OpenLoopPWM([0], 0.3, fs=20e3)], 1e-3,
+        mode=NonExactZeroCrossingMode(), dt=1e-5,
+    )
+    reduced = simulate(
+        s, [OpenLoopPWM([0], 0.3, fs=20e3)], 1e-3,
+        mode=ReducedOrderMode(), dt=1e-5,
+    )
+    assert exact.events_per_conv[0] == 40
+    assert non_exact.n_steps > 0 and reduced.n_steps > 0
 
 
 def test_secondary_control_restores_voltage():

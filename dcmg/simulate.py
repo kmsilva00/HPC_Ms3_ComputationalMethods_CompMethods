@@ -89,6 +89,194 @@ class _Bank:
         return n
 
 
+class SwitchingMode:
+    """Strategy interface for advancing one simulator interval."""
+
+    def advance(self, t, t_lim, x, u, bank, sys, dt, max_events_per_step):
+        raise NotImplementedError
+
+
+class RootFinder:
+    """Interface for locating a guard crossing in a normalized step."""
+
+    def locate(self, guard, lo, hi, flo, fhi, tolerance):
+        raise NotImplementedError
+
+
+class LinearInterpolationRootFinder(RootFinder):
+    """Safeguarded false-position refinement with a fixed iteration budget."""
+
+    def __init__(self, iterations=8):
+        self.iterations = iterations
+
+    def locate(self, guard, lo, hi, flo, fhi, tolerance):
+        side = 0
+        for _ in range(self.iterations):
+            theta = lo + (hi - lo) * flo / (flo - fhi)
+            value = guard(theta)
+            if value >= 0:
+                hi, fhi = theta, value
+                if side == 1:
+                    flo *= 0.5
+                side = 1
+            else:
+                lo, flo = theta, value
+                if side == -1:
+                    fhi *= 0.5
+                side = -1
+            if hi - lo < tolerance:
+                break
+        return hi
+
+
+class IllinoisRootFinder(RootFinder):
+    """Illinois regula-falsi root finder for bracketed guard crossings."""
+
+    def __init__(self, iterations=8):
+        self.iterations = iterations
+
+    def locate(self, guard, lo, hi, flo, fhi, tolerance):
+        for _ in range(self.iterations):
+            theta = lo + (hi - lo) * flo / (flo - fhi)
+            value = guard(theta)
+            if value >= 0:
+                hi, fhi = theta, value
+                flo *= 0.5
+            else:
+                lo, flo = theta, value
+                fhi *= 0.5
+            if hi - lo < tolerance:
+                break
+        return hi
+
+
+def _advance_hybrid(t, t_lim, x, u, bank, sys, max_events_per_step,
+                    event_iterations=8, project_events=False, root_finder=None):
+    t_lim = min(t_lim, bank.next_time_event(t, u))
+    k = 0
+    while bank.jump_state_events(t, x, u):
+        k += 1
+        if k > max_events_per_step:
+            raise RuntimeError(f"Zeno-like chattering at t={t}")
+    h = t_lim - t
+    g0, _, _ = bank.guards(t, x, u)
+    x1 = _rk4(sys, x, u, h)
+    g1, _, _ = bank.guards(t_lim, x1, u)
+    if g1.size and (g1 >= 0).any():
+        cr = np.nonzero(g1 >= 0)[0]
+        theta = g0[cr] / (g0[cr] - g1[cr])
+        j = cr[np.argmin(theta)]
+        lo, hi, glo, ghi = 0.0, 1.0, g0[j], g1[j]
+        if root_finder is None:
+            root_finder = LinearInterpolationRootFinder(event_iterations)
+        guard = lambda theta: bank.guards(
+            t + theta * h, _rk4(sys, x, u, theta * h), u
+        )[0][j]
+        hi = root_finder.locate(guard, lo, hi, glo, ghi, 1e-12 / max(h, 1e-30))
+        h = hi * h
+        x = _rk4(sys, x, u, h)
+        t = t + h
+        if project_events:
+            g, _, _ = bank.guards(t, x, u)
+            direction = sys.rhs(x, u)
+            eps = 1e-8 / max(1.0, np.linalg.norm(direction))
+            dg = (bank.guards(t, x + eps * direction, u)[0] - g) / eps
+            if abs(dg[j]) > 1e-14:
+                x = x - (g[j] / dg[j]) * direction
+        n = bank.jump_state_events(t, x, u)
+        k += n
+    else:
+        x, t = x1, t_lim
+    n = bank.jump_time_events(t, x, u, 1e-12)
+    return x, t, k + n, 1
+
+
+class EventDrivenMode(SwitchingMode):
+    """Locate state-dependent switch events with bounded refinement."""
+
+    def __init__(self, event_iterations=8, project_events=False,
+                 root_finder=None):
+        self.event_iterations = event_iterations
+        self.project_events = project_events
+        self.root_finder = root_finder
+
+    def advance(self, t, t_lim, x, u, bank, sys, dt, max_events_per_step):
+        return _advance_hybrid(
+            t, t_lim, x, u, bank, sys, max_events_per_step,
+            self.event_iterations, self.project_events, self.root_finder)
+
+
+class SampledMode(SwitchingMode):
+    """Update switches on the fixed time grid and use zero-order hold."""
+
+    def advance(self, t, t_lim, x, u, bank, sys, dt, max_events_per_step):
+        for c in bank.ctrls:
+            new = c.sample(t, x, u[c.idx], sys)
+            bank.ev[c.idx[new != u[c.idx]]] += 1
+            u[c.idx] = new
+        return _rk4(sys, x, u, t_lim - t), t_lim, 0, 1
+
+
+class AveragedMode(SwitchingMode):
+    """Replace binary switches with controller-provided equivalent duty ratios."""
+
+    def advance(self, t, t_lim, x, u, bank, sys, dt, max_events_per_step):
+        for c in bank.ctrls:
+            u[c.idx] = c.duty(t, x, u, sys, dt=dt)
+        return _rk4(sys, x, u, t_lim - t), t_lim, 0, 1
+
+
+class NonExactZeroCrossingMode(SwitchingMode):
+    """Detect crossings at step endpoints without locating their exact time."""
+
+    def advance(self, t, t_lim, x, u, bank, sys, dt, max_events_per_step):
+        t_lim = min(t_lim, bank.next_time_event(t, u))
+        x1 = _rk4(sys, x, u, t_lim - t)
+        g1, _, _ = bank.guards(t_lim, x1, u)
+        n = 0
+        if g1.size and (g1 >= 0).any():
+            n = bank.jump_state_events(t_lim, x1, u)
+        n += bank.jump_time_events(t_lim, x1, u, 1e-12)
+        return x1, t_lim, n, 1
+
+
+class ReducedOrderMode(AveragedMode):
+    """Reduced-fidelity model using equivalent-control dynamics.
+
+    This removes individual switch events while retaining the assembled state
+    vector. State-space reduction can be layered on later through a reduced
+    system adapter without changing the switching strategy API.
+    """
+
+
+class LinearizedProjectionMode(EventDrivenMode):
+    """Cheap event prediction followed by projection onto the guard surface."""
+
+    def __init__(self):
+        super().__init__(
+            event_iterations=0,
+            project_events=True,
+            root_finder=LinearInterpolationRootFinder(iterations=0),
+        )
+
+
+def _make_mode(mode):
+    if isinstance(mode, SwitchingMode):
+        return mode
+    modes = {
+        "hybrid": EventDrivenMode(),
+        "sampled": SampledMode(),
+        "averaged": AveragedMode(),
+        "non_exact": NonExactZeroCrossingMode(),
+        "reduced_order": ReducedOrderMode(),
+        "linearized": LinearizedProjectionMode(),
+    }
+    try:
+        return modes[mode]
+    except KeyError:
+        raise ValueError(f"unknown switching mode: {mode}") from None
+
+
 def simulate(sys, controllers, t_end, x0=None, mode="hybrid", dt=1e-6,
              supervisors=(), actions=(), record_dt=None, record_idx=None,
              max_events_per_step=50):
@@ -99,7 +287,8 @@ def simulate(sys, controllers, t_end, x0=None, mode="hybrid", dt=1e-6,
     u = np.zeros(sys.n_conv)
     for c in controllers:
         u[c.idx] = c.initial_q(0.0, x, sys)
-    if mode == "averaged":
+    mode = _make_mode(mode)
+    if isinstance(mode, AveragedMode):
         for c in controllers:
             u[c.idx] = c.duty(0.0, x, u, sys, dt=dt)
 
@@ -122,61 +311,11 @@ def simulate(sys, controllers, t_end, x0=None, mode="hybrid", dt=1e-6,
         if ai < len(acts):
             t_lim = min(t_lim, acts[ai][0])
 
-        if mode == "hybrid":
-            t_lim = min(t_lim, bank.next_time_event(t, u))
-            k = 0
-            while bank.jump_state_events(t, x, u):
-                k += 1
-                if k > max_events_per_step:
-                    raise RuntimeError(f"Zeno-like chattering at t={t}")
-            n_events += k
-            h = t_lim - t
-            g0, _, _ = bank.guards(t, x, u)
-            x1 = _rk4(sys, x, u, h)
-            g1, _, _ = bank.guards(t_lim, x1, u)
-            if g1.size and (g1 >= 0).any():
-                cr = np.nonzero(g1 >= 0)[0]
-                theta = g0[cr] / (g0[cr] - g1[cr])
-                j = cr[np.argmin(theta)]
-                lo, hi, glo, ghi = 0.0, 1.0, g0[j], g1[j]
-                side = 0
-                for _ in range(8):
-                    th = lo + (hi - lo) * glo / (glo - ghi)
-                    gt = bank.guards(t + th * h, _rk4(sys, x, u, th * h), u)[0][j]
-                    if gt >= 0:
-                        hi, ghi = th, gt
-                        if side == +1: glo *= 0.5
-                        side = +1
-                    else:
-                        lo, glo = th, gt
-                        if side == -1: ghi *= 0.5
-                        side = -1
-                    if (hi - lo) * h < 1e-12:
-                        break
-                h = hi * h
-                x = _rk4(sys, x, u, h)
-                t = t + h
-                n_events += bank.jump_state_events(t, x, u)
-            else:
-                x, t = x1, t_lim
-            n_events += bank.jump_time_events(t, x, u, tol_t)
+        x, t, step_events, step_count = mode.advance(
+            t, t_lim, x, u, bank, sys, dt, max_events_per_step)
+        n_events += step_events
+        n_steps += step_count
 
-        else:
-            h = t_lim - t
-            if mode == "sampled":
-                for c in controllers:
-                    new = c.sample(t, x, u[c.idx], sys)
-                    bank.ev[c.idx[new != u[c.idx]]] += 1
-                    u[c.idx] = new
-            elif mode == "averaged":
-                for c in controllers:
-                    u[c.idx] = c.duty(t, x, u, sys, dt=dt)
-            else:
-                raise ValueError(mode)
-            x = _rk4(sys, x, u, h)
-            t = t_lim
-
-        n_steps += 1
         for i, s in enumerate(supervisors):
             if t >= sup_next[i] - tol_t:
                 s.update(t, x, sys)
@@ -189,7 +328,7 @@ def simulate(sys, controllers, t_end, x0=None, mode="hybrid", dt=1e-6,
             if record_dt:
                 next_rec += record_dt
 
-    if mode != "hybrid":
+    if not isinstance(mode, EventDrivenMode):
         n_events = int(bank.ev.sum())
     return Result(t=np.array(T), x=np.array(X), q=np.array(Q), record_idx=rec_idx,
                   n_steps=n_steps, n_events=n_events, events_per_conv=bank.ev.copy(),
