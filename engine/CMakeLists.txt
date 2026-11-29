@@ -26,6 +26,15 @@ add_executable(test_growth tests/test_growth.c)
 target_link_libraries(test_growth PRIVATE engine)
 add_test(NAME growth COMMAND test_growth)
 
+add_executable(test_switched tests/test_switched.c)
+target_link_libraries(test_switched PRIVATE engine)
+add_test(NAME switched COMMAND test_switched)
+
+add_executable(test_shooting tests/test_shooting.c)
+target_link_libraries(test_shooting PRIVATE engine)
+add_test(NAME shooting COMMAND test_shooting)
+
+
 find_package(GSL REQUIRED)
 add_executable(test_vs_gsl tests/test_vs_gsl.c)
 target_link_libraries(test_vs_gsl PRIVATE engine GSL::gsl)

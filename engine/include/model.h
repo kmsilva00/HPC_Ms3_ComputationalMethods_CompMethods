@@ -9,6 +9,14 @@ typedef struct {
     double D;    /* duty ratio: average of 1-u  */
 } BoostParams;
 
+
+
+typedef struct {
+    double Vdc, L, C, P;  /* same meaningas above */
+    int u;                /* switch: 1 = coil to ground, 0 = coil to C */
+} BoostSwitchedParams;
+
+int boost_switched_rhs(double t, const double x[], double dxdt[], void *params);
 int boost_averaged_rhs(double t, const double x[], double dxdt[], void *params);
 
 #endif
