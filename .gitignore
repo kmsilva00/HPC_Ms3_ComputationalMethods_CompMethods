@@ -71,3 +71,6 @@ Testing/
 #binaries
 s
 t
+engine/build/
+__pycache__/
+.ipynb_checkpoints/
