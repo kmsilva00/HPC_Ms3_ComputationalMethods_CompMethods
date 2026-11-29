@@ -25,3 +25,8 @@ add_test(NAME rk4 COMMAND test_rk4)
 add_executable(test_growth tests/test_growth.c)
 target_link_libraries(test_growth PRIVATE engine)
 add_test(NAME growth COMMAND test_growth)
+
+find_package(GSL REQUIRED)
+add_executable(test_vs_gsl tests/test_vs_gsl.c)
+target_link_libraries(test_vs_gsl PRIVATE engine GSL::gsl)
+add_test(NAME vs_gsl COMMAND test_vs_gsl)
