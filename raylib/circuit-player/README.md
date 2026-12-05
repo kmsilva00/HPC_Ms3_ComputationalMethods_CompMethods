@@ -1,6 +1,6 @@
 # Circuit Player (C++17 + raylib)
 
-A small viewer for precomputed circuit measurements. It does **not** simulate electrical behavior; it plays back measurements already stored in CSV files. The bundled example is a boost-converter-style circuit with a power input, inductor, switch, diode, capacitor and load.
+A small viewer for precomputed circuit measurements. It does **not** simulate electrical behavior; it plays back measurements already stored in CSV files.
 
 ## Requirements
 
@@ -18,16 +18,6 @@ cmake --build build
 
 Run from the project root so the relative `data/` and `assets/` paths resolve. On Windows, run `build/Debug/circuit-player.exe` or `build/Release/circuit-player.exe`, depending on your generator.
 
-## Recording
-
-Install FFmpeg, then create a 60 FPS MP4 without opening the interactive player:
-
-```sh
-./run.sh --record boost-converter.mp4
-```
-
-Recording uses fixed playback steps and writes the complete circuit duration.
-
 ## CSV formats
 
 The example files in `data/` are runnable sample input.
@@ -35,29 +25,19 @@ The example files in `data/` are runnable sample input.
 `components.csv`
 ```csv
 id,type,x,y
-VIN,power_in,100,240
-L1,inductor,300,160
-J1,junction,400,160
-SW1,gate,400,360
-D1,diode,500,160
-J2,junction,600,160
-C1,capacitor,600,360
-LOAD,resistor,800,240
+P1,power_in,80,180
+R1,resistor,260,180
+D1,diode,430,180
+G1,gate,260,350
+LC1,load_cell,430,350
 ```
 
 `connections.csv`
 ```csv
 from,to
-VIN,L1
-L1,J1
-J1,D1
-J1,SW1
-D1,J2
-J2,C1
-J2,LOAD
-SW1,VIN
-C1,VIN
-LOAD,VIN
+P1,R1
+R1,D1
+G1,LC1
 ```
 
 `measurements.csv`
@@ -73,7 +53,7 @@ R1,0.0,100.0
 - Before a component's first sample, the displayed value is `—`.
 - The sample-and-hold lookup displays the most recent sample at or before the current simulation time.
 - The CSV reader supports quoted fields and commas inside quoted fields, but not multiline quoted fields.
-- Component IDs and type names are case-sensitive. Supported types: `junction`, `diode`, `resistor`, `inductor`, `capacitor`, `power_in`, `gate`, `load_cell`.
+- Component IDs and type names are case-sensitive. Supported types: `diode`, `resistor`, `power_in`, `gate`, `load_cell`.
 - The example units are defaults only. Change them in `src/Circuit.h` to match the meaning of your data.
 
 ## Controls
@@ -86,8 +66,6 @@ R1,0.0,100.0
 - Click `Play` / `Pause`: toggle playback
 - Click `Reset`: restart
 - Click speed label: cycle through 0.25x, 0.5x, 1x, 2x, 4x
-
-The bundled example is a boost-converter topology: input -> inductor, with the inductor node splitting to a switch and diode, and the diode node splitting to a capacitor and resistor. The outputs of the switch, capacitor and resistor share a return bus back to the input. The player uses a dark grid background. Cyan spots travel from the source of each connection toward its destination; their speed is proportional to the source component's current voltage sample.
 
 ## Design notes
 

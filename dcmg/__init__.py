@@ -8,4 +8,9 @@ from .simulate import (simulate, Result, SwitchingMode, EventDrivenMode,
                        NonExactZeroCrossingMode, LinearizedProjectionMode,
                        RootFinder, LinearInterpolationRootFinder,
                        IllinoisRootFinder)
+from .partition import (ParallelBuckStateMap, PartitionedSystem,
+                        parallel_buck_state_map, partitioned_rk4_step)
+from .partitioned_simulate import PartitionedResult, simulate_partitioned
+from .equivalent import (EquivalentGroup, EquivalentCircuitSystem,
+                         equivalent_rk4_step)
 from . import analysis, topologies, partition

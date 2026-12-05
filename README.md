@@ -37,10 +37,28 @@ jumps when a controller's guard crosses zero.
 | `dcmg/elements.py` | buck converter, line, resistive / constant-current / constant-power loads, each with a local stamp |
 | `dcmg/network.py` | numbering, sparse assembly, right-hand side, matrix-free check |
 | `dcmg/control.py` | open-loop PWM, sliding-mode control with droop, secondary voltage control |
-| `dcmg/simulate.py` | integrators: `hybrid` (RK4 + event location), `sampled` (fixed step), `averaged` |
+| `dcmg/simulate.py` | plug-in switching modes: event-driven, Illinois, non-exact, linearized/projection, sampled, and reduced-order |
 | `dcmg/analysis.py` | equilibria (Newton), eigenvalues, constant-power-load stability margin |
 | `dcmg/topologies.py` | single converter, parallel converters on one bus, meshed grids |
 | `dcmg/partition.py` | METIS partitioning of the bus graph, ghost lists, distributed SpMV emulation |
+| `dcmg/partitioned_simulate.py` | synchronized partitioned RK4 and hybrid-event coordination |
+| `dcmg/equivalent.py` | exact state aggregation for homogeneous converter groups |
+
+## Parallel benchmark
+
+Run the serial, partitioned full-state, and exact-group comparisons with:
+
+```bash
+python scripts/benchmark_partitioned.py
+mpiexec -n 4 python scripts/benchmark_partitioned.py
+```
+
+`mpi4py` is optional and is needed only for multiple processes. The benchmark
+writes CSV and plot outputs under `figures/`. Exact-group runs replay the serial
+switch trace because aggregate states do not retain individual controller
+guards; those runtimes exclude guard evaluation and event localization.
+Collective payload is reported as bytes submitted to collectives, not measured
+MPI network traffic.
 
 ## Example
 
