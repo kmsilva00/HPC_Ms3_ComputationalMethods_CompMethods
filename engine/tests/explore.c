@@ -63,6 +63,25 @@ int main(void)
     printf("  current +1 A -> end current %+.6f A, end voltage %+.6f V\n", di_per_dA, dv_per_dA);
     printf("  voltage +1 V -> end current %+.6f A, end voltage %+.6f V\n", di_per_dV, dv_per_dV);
 
+    const double G0 = e0[0] - s0[0];
+    const double G1 = e0[1] - s0[1];
+    printf("\nmiss from the original start: %+.6f A, %+.6f V\n", G0, G1);
+
+    const double a  = di_per_dA - 1.0, b = di_per_dV;
+    const double cc = dv_per_dA,       d = dv_per_dV - 1.0;
+
+    const double det = a * d - b * cc;
+    const double move_i = (-G0 * d + b * G1) / det;
+    const double move_v = (-a * G1 + cc * G0) / det;
+    printf("move the start by        : %+.6f A, %+.6f V\n", move_i, move_v);
+
+    double s1[2] = {s0[0] + move_i, s0[1] + move_v}, e1[2];
+    period_map(&c, s1, e1);
+    printf("new start                : i = %.6f, v = %.6f\n", s1[0], s1[1]);
+    printf("miss from the new start  : %+.2e A, %+.2e V\n", e1[0] - s1[0], e1[1] - s1[1]);
+
+
+
     rk4_work_free(&c.w);
     return 0;
 }
