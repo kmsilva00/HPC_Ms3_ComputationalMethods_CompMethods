@@ -34,6 +34,9 @@ add_executable(test_shooting tests/test_shooting.c)
 target_link_libraries(test_shooting PRIVATE engine)
 add_test(NAME shooting COMMAND test_shooting)
 
+add_executable(explore tests/explore.c)
+target_link_libraries(explore PRIVATE engine)
+
 
 find_package(GSL REQUIRED)
 add_executable(test_vs_gsl tests/test_vs_gsl.c)
