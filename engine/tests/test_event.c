@@ -1,0 +1,52 @@
+#include <math.h>
+#include <stdio.h>
+#include "model.h"
+#include "integrator.h"
+
+static const double I_PEAK = 6.0;
+static double guard(const double x[2]) { return x[0] - I_PEAK; }
+
+static double guard_after(const double x0[2], double t, double h, BoostSwitchedParams *p, RK4Work *w)
+{
+    double y[2] = {x0[0], x0[1]};
+    rk4_step(boost_switched_rhs, t, y, h, p, w);
+    return guard(y);
+}
+
+int main(void)
+{
+    BoostSwitchedParams p = {.Vdc = 24.0, .L = 470e-6, .C = 470e-6, .P = 150.0, .u = 1};
+    RK4Work w;
+    if (rk4_work_alloc(&w, 2) != 0) return 1;
+
+    const double dt = 5e-6;                          /* coarse, 5 us steps */
+    double x[2] = {5.0, 48.0}, t = 0.0;
+
+    for (int k = 0; k < 100; k++) {
+        double xn[2] = {x[0], x[1]};
+        rk4_step(boost_switched_rhs, t, xn, dt, &p, &w);
+        printf("t = %5.1f us: i = %.6f A, guard = %+.6f\n", (t + dt) * 1e6, xn[0], guard(xn));
+
+        if (guard(x) < 0.0 && guard(xn) >= 0.0) {    /* detect sign changed inside this step */
+            double lo = 0.0, hi = dt;                /* crossing is between t+lo and t+hi */
+            int n = 0;
+            while (hi - lo > 1e-12) {                /* locate: halve until 1e-12 s wide */
+                const double mid = 0.5 * (lo + hi);
+        	if(guard_after(x,t,mid, &p,&w) < 0.0) lo = mid; else hi=mid;
+	        n++;
+            }
+            const double t_cross = t + hi;
+            const double exact = (I_PEAK - 5.0) * p.L / p.Vdc;
+            printf("\ncrossing found after %d halvings: t = %.9f us\n", n, t_cross * 1e6);
+            printf("exact (i rises at Vdc/L):          t = %.9f us\n", exact * 1e6);
+
+            rk4_work_free(&w);
+            int fail = fabs(t_cross - exact) > 1e-9;
+            printf(fail ? "FAIL\n" : "\nall checks passed\n");
+            return fail;
+        }
+        x[0] = xn[0]; x[1] = xn[1]; t += dt;         /* no crossing: accept the step */
+    }
+    rk4_work_free(&w);
+    return 1;
+}
