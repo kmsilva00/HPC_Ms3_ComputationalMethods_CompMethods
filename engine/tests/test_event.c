@@ -13,6 +13,34 @@ static double guard_after(const double x0[2], double t, double h, BoostSwitchedP
     return guard(y);
 }
 
+static double locate_illinois(const double x0[2], double t, double lo, double hi, double flo, double fhi, double tolerance,BoostSwitchedParams *p, RK4Work *w)
+{
+    while (hi - lo > tolerance) {
+        const double theta = lo + (hi - lo) * flo / (flo - fhi);
+        const double value = guard_after(x0, t, theta, p, w);
+        if (value >= 0.0) {
+            hi = theta;
+            fhi = value;
+            flo *= 0.5;
+        } else {
+            lo = theta;
+            flo = value;
+            fhi *= 0.5;
+        }
+    }
+    return hi;
+}
+
+static double locate_bisection(const double x0[2], double t, double lo, double hi, double tolerance, BoostSwitchedParams *p, RK4Work *w)
+{
+    while (hi - lo > tolerance) {
+        const double mid = 0.5 * (lo + hi);
+        if (guard_after(x0, t, mid, p, w) >= 0.0) hi = mid;
+        else lo = mid;
+    }
+    return hi;
+ }
+ 
 int main(void)
 {
     BoostSwitchedParams p = {.Vdc = 24.0, .L = 470e-6, .C = 470e-6, .P = 150.0, .u = 1};
@@ -28,16 +56,9 @@ int main(void)
         printf("t = %5.1f us: i = %.6f A, guard = %+.6f\n", (t + dt) * 1e6, xn[0], guard(xn));
 
         if (guard(x) < 0.0 && guard(xn) >= 0.0) {    /* detect sign changed inside this step */
-            double lo = 0.0, hi = dt;                /* crossing is between t+lo and t+hi */
-            int n = 0;
-            while (hi - lo > 1e-12) {                /* locate: halve until 1e-12 s wide */
-                const double mid = 0.5 * (lo + hi);
-        	if(guard_after(x,t,mid, &p,&w) < 0.0) lo = mid; else hi=mid;
-	        n++;
-            }
-            const double t_cross = t + hi;
+            const double t_cross = t + locate_illinois(x, t, 0.0, dt, guard(x), guard(xn), 1e-12, &p, &w);
             const double exact = (I_PEAK - 5.0) * p.L / p.Vdc;
-            printf("\ncrossing found after %d halvings: t = %.9f us\n", n, t_cross * 1e6);
+             printf("\ncrossing found: t = %.9f us\n", t_cross * 1e6);
             printf("exact (i rises at Vdc/L):          t = %.9f us\n", exact * 1e6);
 
             rk4_work_free(&w);
