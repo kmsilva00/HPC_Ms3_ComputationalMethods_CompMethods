@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include "model.h"
 #include "integrator.h"
+#include <math.h>
+
 
 typedef struct {
     BoostSwitchedParams p;
@@ -80,6 +82,47 @@ int main(void)
     printf("new start                : i = %.6f, v = %.6f\n", s1[0], s1[1]);
     printf("miss from the new start  : %+.2e A, %+.2e V\n", e1[0] - s1[0], e1[1] - s1[1]);
 
+
+
+    const double i_ss = s1[0], v_ss = s1[1];      /* steady point from prev stp */
+    double y[2] = {i_ss, v_ss + 0.01};            /* 0.01 V too high */
+    printf("\nstep 5: start 0.01 V above the steady point\n");
+    printf("period   current error    voltage error    error size\n");
+    const double size0 = 0.01;
+    double size = size0;
+    for (int k = 1; k <= 400; k++) {
+        period_map(&c, y, y);
+        const double di = y[0] - i_ss;
+        const double dv = y[1] - v_ss;
+
+        size = sqrt(di * di + dv * dv);
+        if (k <= 3 || k % 30 == 0)
+            printf("%4d   %+12.6f A   %+12.6f V   %10.6f\n", k, di, dv, size);
+    }
+    printf("growth per period = (size after 400 / size at start)^(1/400) = %.6f\n",
+           pow(size / size0, 1.0 / 400));
+
+
+    double q0[2] = {i_ss, v_ss},         f0[2];
+    double qa[2] = {i_ss + nudge, v_ss}, fa[2];
+    double qb[2] = {i_ss, v_ss + nudge}, fb[2];
+    period_map(&c, q0, f0);
+    period_map(&c, qa, fa);
+    period_map(&c, qb, fb);
+    const double m00 = (fa[0] - f0[0]) / nudge, m01 = (fb[0] - f0[0]) / nudge;
+    const double m10 = (fa[1] - f0[1]) / nudge, m11 = (fb[1] - f0[1]) / nudge;
+    printf("\nstep 6: four numbers at the steady point\n");
+    printf("  M = [ %+.6f  %+.6f ]\n      [ %+.6f  %+.6f ]\n", m00, m01, m10, m11);
+    printf("  check: M times the start error (0, 0.01) = (%+.6f, %+.6f)\n", m01 * 0.01, m11 * 0.01);
+
+    const double detM  = m00 * m11 - m01 * m10;
+    const double tr    = m00 + m11;
+    const double r     = sqrt(detM);
+    const double theta = acos(tr / (2.0 * r));
+    printf("  det = %.6f, trace = %.6f\n", detM, tr);
+    printf("  stretch per period r = %.6f, turn per period theta = %.6f rad\n", r, theta);
+    printf("  growth = %.2f per second, oscillation = %.2f Hz\n",
+           log(r) / 50e-6, theta / (2.0 * acos(-1.0) * 50e-6));
 
 
     rk4_work_free(&c.w);
