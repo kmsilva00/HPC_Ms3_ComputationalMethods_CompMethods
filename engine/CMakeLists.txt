@@ -11,7 +11,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 add_compile_options(-Wall -Wextra -Wpedantic)
 
-add_library(engine src/model.c src/integrator.c src/events.c src/simulate.c)
+add_library(engine src/model.c src/integrator.c src/events.c src/simulate.c src/smc.c)
 target_include_directories(engine PUBLIC include)
 target_link_libraries(engine PUBLIC m)
 
@@ -69,3 +69,7 @@ add_test(NAME vs_gsl COMMAND test_vs_gsl)
 add_executable(test_cpp_interop tests/test_cpp_interop.cpp)
 target_link_libraries(test_cpp_interop PRIVATE engine)
 add_test(NAME cpp_interop COMMAND test_cpp_interop)
+
+add_executable(test_smc_variants tests/test_smc_variants.c)
+target_link_libraries(test_smc_variants PRIVATE engine)
+add_test(NAME smc_variants COMMAND test_smc_variants)
