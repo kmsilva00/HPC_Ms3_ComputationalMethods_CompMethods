@@ -41,6 +41,9 @@ add_executable(test_event tests/test_event.c)
 target_link_libraries(test_event PRIVATE engine)
 add_test(NAME event COMMAND test_event)
 
+add_executable(test_hysteresis tests/test_hysteresis.c)
+target_link_libraries(test_hysteresis PRIVATE engine)
+add_test(NAME hysteresis COMMAND test_hysteresis)
 
 find_package(GSL REQUIRED)
 add_executable(test_vs_gsl tests/test_vs_gsl.c)
