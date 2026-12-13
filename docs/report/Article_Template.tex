@@ -44,13 +44,74 @@ Smth.
 
 \section{Introduction}
 
-Lorem ipsum dolor sit amet, dolores suscipit no est, partem doming no pri. Labores aliquando scribentur ne qui, et stet meis labitur sit. Ea his altera eirmod. Eu dicat \cref{Eq:simple} saperet per, dicant blandit ad mea, ea case tantas consequat eos. Ne ignota iisque necessitatibus mea. Tritani eripuit vocibus has ea, quem disputando an eos.
+\section{Stability of droop control}
 
-Fastidii perfecto pri no \cite{Davidson2010}. Sed te dicta laoreet adipiscing, id mei illum mediocrem cotidieque. Agam vide appareat mea ex, noster delectus te nec. Commune tacimates electram ad per \cite{Ackermann1998}. Sed posse dolore hendrerit ex, numquam inciderint mel no. In facilisis iracundia scriptorem eum, perfecto pericula erroribus id duo.
+The boost converter feeding a constant power load is modelled as a current source in the power system level. Let $v_{C}$ be the voltage of the bus-bar capacitor and $i$ the averaged current injection of the converter. The dynamics of the system are given by a set of algebraic-differential equations.
+\begin{empheq}[left=\empheqlbrace]{align}
+  & D_{t} v_{C} = \frac{1}{C} \left( - \frac{P}{v_{C}} + i \right) \\
+  & i = \frac{P}{v^{*}} - k \left( v_{C} - v^{*} \right)
+\end{empheq}
+This set is reduced to the differential equation
+\begin{align}
+  D_{t} v_{C} = f(v_{C}),
+\end{align}
+where
+\begin{align}
+  f(v_{C}) = \frac{1}{C} \left( \frac{P}{v^{*}} - \frac{P}{v_{C}} - k \left( v_{C} - v^{*} \right) \right).
+\end{align}
 
-\begin{equation} \label{Eq:simple}
-	1+1=2
+Let $v^{*}$ be the solution of
+\begin{equation}
+  f(v^{*}) = 0.
 \end{equation}
+Taking the Taylor expansion of $f$ on $v^{*}$,
+\begin{align}
+  f(v^{*}) &= f(v^{*}) + \left. \frac{df}{dv_{C}} \right\vert_{v_{C} = v^{*}} \left( v_{C} - v^{*} \right) + O(\abs{v_{C} - v^{*}}^{2}) \\
+    &= \left. \frac{df}{dv_{C}} \right\vert_{v_{C} = v^{*}} \left( v_{C} - v^{*} \right) + O(\abs{v_{C} - v^{*}}^{2}), ~ \text{since $f(v^{*}) = 0$.}
+\end{align}
+The system is stable only if
+\begin{equation}
+  \left. \frac{df}{dv_{C}} \right\vert_{v_{C} = v^{*}} < 0.
+\end{equation}
+We have that
+\begin{equation}
+  \frac{df}{dv_{C}} = - \frac{1}{C} \left( k - \frac{P}{v_{C}^{2}} \right),
+\end{equation}
+and thus
+\begin{equation}
+  \left. \frac{df}{dv_{C}} \right\vert_{v_{C} = v^{*}} = - \frac{1}{C} \left( k - \frac{P}{{v^{*}}^{2}} \right).
+\end{equation}
+Therefore,
+\begin{align}
+    &\quad \left. \frac{df}{dv_{C}} \right\vert_{v_{C} = v^{*}} < 0 \\
+  \Rightarrow &\quad - \frac{1}{C} \left( k - \frac{P}{{v^{*}}^{2}} \right) < 0 \\
+  \Rightarrow &\quad k - \frac{P}{{v^{*}}^{2}} > 0 \\
+  \Rightarrow &\quad k > \frac{P}{{v^{*}}^{2}}.
+\end{align}
+
+By the power balance of the circuit,
+\begin{equation}
+  P = i v^{*} = E i_{L}^{*},
+\end{equation}
+and thus,
+\begin{equation}
+  i_{L}^{*} = \frac{v^{*}}{E} i = \frac{v^{*}}{E} \left( \frac{P}{v^{*}} - k \left( v_{C} - v^{*} \right) \right).
+\end{equation}
+The sliding surface is set to
+\begin{align}
+  s((i_{L}, v_{C})) &= i_{L} - i_{L}^{*} \\
+    &= i_{L} - \frac{v^{*}}{E} \left( \frac{P}{v^{*}} - k \left( v_{C} - v^{*} \right) \right) \\
+    &= i_{L} - \frac{P}{E}  + \frac{kP}{E} \left( v_{C} - v^{*} \right).
+\end{align}
+Selecting $s = 0$ as our switching surface, we are guaranteed to implement the droop control.
+
+Note that
+\begin{itemize}
+  \item our system can tolerate variation in $P$ with a small proportional change to $v_{C}$,
+  \item if we have multiple converters, we simply set $P_{1}, \ldots, P_{n}$ such that $\sum_{i=1}^{n} P_{i} = P$, and
+  \item we trade the system stability for the single converter stability.
+\end{itemize}
+The stability trade means that the larger the $k$ the more stable the system is, that is the smaller the variation in voltage for a variation in the assigned $P_{i}$. However, the larger the $k$ the steeper the sliding surface, and steep sliding surfaces have a smaller sticky sliding region (see intersection of shaded are with switching line in figure 4 of \cite{hijazi:hal-00475770}).
 
 \phantomsection % Command of the hyperref package
 \addcontentsline{toc}{section}{Bibliography}
@@ -58,13 +119,13 @@ Fastidii perfecto pri no \cite{Davidson2010}. Sed te dicta laoreet adipiscing, i
 %\bibliography{references}
 %\bibliographystyle{ieeetr}
 
-\appendix
-\appendixpage
-\addappheadtotoc
+%\appendix
+%\appendixpage
+%\addappheadtotoc
 
-\section{Introduction} \label{A:Introduction}
+%\section{Introduction} \label{A:Introduction}
 
-smth.
+%smth.
 %\lstinputlisting[language=Matlab, breaklines=true, morekeywords={matlab2tikz}, basicstyle=\small\ttfamily, commentstyle=\usefont{T1}{pcr}{m}{sl}\small]{Source/code.m}
 
 %\end{multicols}
