@@ -45,6 +45,16 @@ add_executable(test_hysteresis tests/test_hysteresis.c)
 target_link_libraries(test_hysteresis PRIVATE engine)
 add_test(NAME hysteresis COMMAND test_hysteresis)
 
+
+add_executable(test_utkin_current tests/test_utkin_current.c)
+target_link_libraries(test_utkin_current PRIVATE engine)
+add_test(NAME utkin_current COMMAND test_utkin_current)
+
+add_executable(test_droop_sliding tests/test_droop_sliding.c)
+target_link_libraries(test_droop_sliding PRIVATE engine)
+add_test(NAME droop_sliding COMMAND test_droop_sliding)
+
+
 find_package(GSL REQUIRED)
 add_executable(test_vs_gsl tests/test_vs_gsl.c)
 target_link_libraries(test_vs_gsl PRIVATE engine GSL::gsl)
