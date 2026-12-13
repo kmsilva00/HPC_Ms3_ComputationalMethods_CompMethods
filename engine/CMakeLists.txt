@@ -8,7 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 add_compile_options(-Wall -Wextra -Wpedantic)
 
-add_library(engine src/model.c src/integrator.c)
+add_library(engine src/model.c src/integrator.c src/events.c src/simulate.c)
 target_include_directories(engine PUBLIC include)
 target_link_libraries(engine PUBLIC m)
 

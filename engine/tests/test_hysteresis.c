@@ -1,73 +1,77 @@
 #include <math.h>
 #include <stdio.h>
 #include "model.h"
-#include "integrator.h"
+#include "hybrid.h"
+#include "simulate.h"
 
-static const double I_LO = 6.0, I_HI = 6.5;          /* current band */
+/* hysteresis current control: switch off at I_HI, switch on at I_LO */
+typedef struct {
+    BoostSwitchedParams p;
+    double i_lo, i_hi;
+} HystCtx;
 
-static double guard(const double x[2], int u) { return (u == 1) ? x[0] - I_HI : I_LO - x[0]; }
-
-static double guard_after(const double x0[2], double t, double h, BoostSwitchedParams *p, RK4Work *w)
+static int flow(double t, const double x[], double dxdt[], void *ctx)
 {
-    double y[2] = {x0[0], x0[1]};
-    rk4_step(boost_switched_rhs, t, y, h, p, w);
-    return guard(y, p->u);
+    return boost_switched_rhs(t, x, dxdt, &((HystCtx *)ctx)->p);
 }
 
-static double locate_illinois(const double x0[2], double t, double lo, double hi,
-                              double flo, double fhi, double tolerance,
-                              BoostSwitchedParams *p, RK4Work *w)
+/* negative before the event, positive after; depends on the switch position */
+static double guard(double t, const double x[], const void *ctx)
 {
-    while (hi - lo > tolerance) {
-        double theta = lo + (hi - lo) * flo / (flo - fhi);
-        if (!(theta > lo && theta < hi)) theta = 0.5 * (lo + hi);
-        const double value = guard_after(x0, t, theta, p, w);
-        if (value == 0.0) return theta;
-        if (value > 0.0) { hi = theta; fhi = value; flo *= 0.5; }
-        else             { lo = theta; flo = value; fhi *= 0.5; }
+    (void)t;
+    const HystCtx *c = ctx;
+    return (c->p.u == 1) ? x[0] - c->i_hi : c->i_lo - x[0];
+}
+
+static void jump(double t, double x[], void *ctx)
+{
+    (void)t; (void)x;
+    HystCtx *c = ctx;
+    c->p.u = 1 - c->p.u;                              /* flip the switch */
+}
+
+/* what the test records while the engine runs */
+typedef struct {
+    const HystCtx *c;
+    double on_exact, worst_on, t_last, i_min, i_max;
+    int events;
+} Record;
+
+static void observe(double t, const double x[], int is_event, void *user)
+{
+    Record *r = user;
+    if (is_event) {
+        const double interval = t - r->t_last;
+        if (r->c->p.u == 0 && r->events > 0) r->worst_on = fmax(r->worst_on, fabs(interval - r->on_exact));
+        r->t_last = t;
+        r->events++;
+        if (r->events <= 8)
+            printf("%4d   %9.4f   -> u=%d   %.6f   %.6f   %8.4f\n",
+                   r->events, t * 1e6, r->c->p.u, x[0], x[1], interval * 1e6);
     }
-    return hi;
+    r->i_min = fmin(r->i_min, x[0]);
+    r->i_max = fmax(r->i_max, x[0]);
 }
 
 int main(void)
 {
-    BoostSwitchedParams p = {.Vdc = 24.0, .L = 470e-6, .C = 470e-6, .P = 150.0, .u = 1};
-    RK4Work w;
-    if (rk4_work_alloc(&w, 2) != 0) return 1;
+    HystCtx c = {.p = {.Vdc = 24.0, .L = 470e-6, .C = 470e-6, .P = 150.0, .u = 1}, .i_lo = 6.0, .i_hi = 6.5};
+    HybridSystem hs = {.n = 2, .flow = flow, .guard = guard, .jump = jump, .ctx = &c};
+    SimOptions opt = {.dt = 2e-6, .t_end = 2e-3, .event_tol = 1e-13, .max_events = 0};
+    Record r = {.c = &c, .on_exact = (c.i_hi - c.i_lo) * c.p.L / c.p.Vdc,
+                .worst_on = 0.0, .t_last = 0.0, .i_min = 1e9, .i_max = -1e9, .events = 0};
 
-    const double dt = 2e-6, t_end = 2e-3;
-    double x[2] = {6.0, 48.0}, t = 0.0, t_last = 0.0;
-    const double on_exact = (I_HI - I_LO) * p.L / p.Vdc;   /* u = 1: slope Vdc/L is constant */
-    double worst_on = 0.0, i_min = 1e9, i_max = -1e9;
-    int events = 0;
-
+    double x[2] = {6.0, 48.0};
     printf("event   time (us)   switch   i (A)      v (V)     interval (us)\n");
-    while (t < t_end) {
-        double xn[2] = {x[0], x[1]};
-        rk4_step(boost_switched_rhs, t, xn, dt, &p, &w);
+    SimStats st;
+    if (simulate(&hs, x, 0.0, &opt, observe, &r, &st) < 0) return 1;
 
-        if (guard(x, p.u) < 0.0 && guard(xn, p.u) >= 0.0) {
-            const double h = locate_illinois(x, t, 0.0, dt, guard(x, p.u), guard(xn, p.u), 1e-13, &p, &w);
-	    rk4_step(boost_switched_rhs,t,x,h,&p,&w);
-	    t += h;
-	    p.u =  1-p.u;
-            const double interval = t - t_last;
-            if (p.u == 0 && events > 0) worst_on = fmax(worst_on, fabs(interval - on_exact));
-            t_last = t;
-            events++;
-            if (events <= 8)
-                printf("%4d   %9.4f   -> u=%d   %.6f   %.6f   %8.4f\n", events, t * 1e6, p.u, x[0], x[1], interval * 1e6);
-        } else {
-            x[0] = xn[0]; x[1] = xn[1]; t += dt;             /* no event: accept the step */
-        }
-        i_min = fmin(i_min, x[0]); i_max = fmax(i_max, x[0]);
-    }
-    printf("...\n%d switching events in %.1f ms, i stayed in [%.9f, %.9f] A, final v = %.4f V\n",
-           events, t_end * 1e3, i_min, i_max, x[1]);
-    printf("on-time: exact %.6f us, worst error %.2e s\n", on_exact * 1e6, worst_on);
+    printf("...\n%ld switching events in %.1f ms, i stayed in [%.9f, %.9f] A, final v = %.4f V\n",
+           st.events, opt.t_end * 1e3, r.i_min, r.i_max, x[1]);
+    printf("on-time: exact %.6f us, worst error %.2e s\n", r.on_exact * 1e6, r.worst_on);
+    printf("engine: %ld steps, %ld guard evaluations for %ld events\n", st.steps, st.guard_evals, st.events);
 
-    rk4_work_free(&w);
-    int fail = worst_on > 1e-9 || i_max > I_HI + 1e-6 || i_min < I_LO - 1e-6;
+    int fail = r.worst_on > 1e-9 || r.i_max > c.i_hi + 1e-6 || r.i_min < c.i_lo - 1e-6;
     printf(fail ? "FAIL\n" : "\nall checks passed\n");
     return fail;
 }

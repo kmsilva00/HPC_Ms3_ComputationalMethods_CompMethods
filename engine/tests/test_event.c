@@ -2,64 +2,47 @@
 #include <stdio.h>
 #include "model.h"
 #include "integrator.h"
+#include "hybrid.h"
+#include "events.h"
 
-static const double I_PEAK = 6.0;                    /* switch off when the current reaches 6 A */
-static double guard(const double x[2]) { return x[0] - I_PEAK; }
+/* the event: switch off when the current reaches I_PEAK */
+typedef struct {
+    BoostSwitchedParams p;
+    double i_peak;
+} PeakCtx;
 
-static double guard_after(const double x0[2], double t, double h, BoostSwitchedParams *p, RK4Work *w)
+static int flow(double t, const double x[], double dxdt[], void *ctx)
 {
-    double y[2] = {x0[0], x0[1]};
-    rk4_step(boost_switched_rhs, t, y, h, p, w);
-    return guard(y);
+    return boost_switched_rhs(t, x, dxdt, &((PeakCtx *)ctx)->p);
 }
 
-static double locate_bisection(const double x0[2], double t, double lo, double hi, double tolerance,
-                               BoostSwitchedParams *p, RK4Work *w, int *tries)
+static double guard(double t, const double x[], const void *ctx)
 {
-    while (hi - lo > tolerance) {
-        const double mid = 0.5 * (lo + hi);
-        (*tries)++;
-        if (guard_after(x0, t, mid, p, w) >= 0.0) hi = mid;
-        else lo = mid;
-    }
-    return hi;
-}
-
-static double locate_illinois(const double x0[2], double t, double lo, double hi,
-                              double flo, double fhi, double tolerance,
-                              BoostSwitchedParams *p, RK4Work *w, int *tries)
-{
-    while (hi - lo > tolerance) {
-        double theta = lo + (hi - lo) * flo / (flo - fhi);
-        if (!(theta > lo && theta < hi)) theta = 0.5 * (lo + hi);
-        const double value = guard_after(x0, t, theta, p, w);
-        (*tries)++;
-        if (value == 0.0) return theta;
-        if (value > 0.0) { hi = theta; fhi = value; flo *= 0.5; }
-        else             { lo = theta; flo = value; fhi *= 0.5; }
-    }
-    return hi;
+    (void)t;
+    return x[0] - ((const PeakCtx *)ctx)->i_peak;
 }
 
 int main(void)
 {
-    BoostSwitchedParams p = {.Vdc = 24.0, .L = 470e-6, .C = 470e-6, .P = 150.0, .u = 1};
+    PeakCtx c = {.p = {.Vdc = 24.0, .L = 470e-6, .C = 470e-6, .P = 150.0, .u = 1}, .i_peak = 6.0};
+    HybridSystem hs = {.n = 2, .flow = flow, .guard = guard, .jump = NULL, .ctx = &c};
     RK4Work w;
     if (rk4_work_alloc(&w, 2) != 0) return 1;
 
     const double dt = 5e-6;                          /* deliberately coarse: 5 us steps */
-    double x[2] = {5.0, 48.0}, t = 0.0;
+    double x[2] = {5.0, 48.0}, y[2], t = 0.0;
 
     for (int k = 0; k < 100; k++) {
         double xn[2] = {x[0], x[1]};                 /* try a normal step */
-        rk4_step(boost_switched_rhs, t, xn, dt, &p, &w);
-        printf("t = %5.1f us: i = %.6f A, guard = %+.6f\n", (t + dt) * 1e6, xn[0], guard(xn));
+        rk4_step(flow, t, xn, dt, &c, &w);
+        printf("t = %5.1f us: i = %.6f A, guard = %+.6f\n", (t + dt) * 1e6, xn[0], guard(t + dt, xn, &c));
 
-        if (guard(x) < 0.0 && guard(xn) >= 0.0) {    /* detect: sign changed inside this step */
+        if (guard(t, x, &c) < 0.0 && guard(t + dt, xn, &c) >= 0.0) {   /* detect */
             int nb = 0, ni = 0;
-            const double t_bis = t + locate_bisection(x, t, 0.0, dt, 1e-12, &p, &w, &nb);
-            const double t_ill = t + locate_illinois(x, t, 0.0, dt, guard(x), guard(xn), 1e-12, &p, &w, &ni);
-            const double exact = (I_PEAK - 5.0) * p.L / p.Vdc;
+            const double t_bis = t + locate_bisection(&hs, x, t, 0.0, dt, 1e-12, y, &w, &nb);
+            const double t_ill = t + locate_illinois(&hs, x, t, 0.0, dt, guard(t, x, &c),
+                                                     guard(t + dt, xn, &c), 1e-12, y, &w, &ni);
+            const double exact = (c.i_peak - 5.0) * c.p.L / c.p.Vdc;
 
             printf("\nbisection: %2d tries, t = %.9f us\n", nb, t_bis * 1e6);
             printf("illinois : %2d tries, t = %.9f us\n", ni, t_ill * 1e6);
