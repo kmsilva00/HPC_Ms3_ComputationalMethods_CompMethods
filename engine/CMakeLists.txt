@@ -7,69 +7,80 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 if(NOT CMAKE_BUILD_TYPE)
-  set(CMAKE_BUILD_TYPE Release)       # optimised build by default
+  set(CMAKE_BUILD_TYPE Release)
 endif()
-add_compile_options(-Wall -Wextra -Wpedantic)
 
-add_library(engine src/model.c src/integrator.c src/events.c src/simulate.c src/smc.c)
+option(ENGINE_BUILD_TESTS "Build the test programs" ON)
+option(ENGINE_NATIVE "Optimise for the CPU of the build machine (-march=native)" OFF)
+
+add_compile_options(-Wall -Wextra -Wpedantic)
+if(ENGINE_NATIVE)
+  add_compile_options(-march=native)
+endif()
+
+add_library(engine
+  src/model.c src/integrator.c src/events.c src/simulate.c src/smc.c
+  src/config.c src/output.c src/pwm.c src/shooting.c)
 target_include_directories(engine PUBLIC include)
 target_link_libraries(engine PUBLIC m)
 
-enable_testing()
-add_executable(test_model tests/test_model.c)   # each test is a tiny program
-target_link_libraries(test_model PRIVATE engine)
-add_test(NAME model COMMAND test_model)
+find_package(Git QUIET)
+set(ENGINE_GIT_COMMIT "unknown")
+if(GIT_FOUND)
+  execute_process(COMMAND ${GIT_EXECUTABLE} describe --always --dirty
+                  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                  OUTPUT_VARIABLE ENGINE_GIT_COMMIT
+                  OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+endif()
+if(NOT ENGINE_GIT_COMMIT)
+  set(ENGINE_GIT_COMMIT "unknown")
+endif()
 
-add_executable(test_rk4 tests/test_rk4.c)
-target_link_libraries(test_rk4 PRIVATE engine)
-add_test(NAME rk4 COMMAND test_rk4)
+add_executable(sim_boost apps/sim_boost.c)
+target_link_libraries(sim_boost PRIVATE engine)
+target_compile_definitions(sim_boost PRIVATE ENGINE_GIT_COMMIT="${ENGINE_GIT_COMMIT}")
+install(TARGETS sim_boost RUNTIME DESTINATION bin)
 
+message(STATUS "engine: build type ${CMAKE_BUILD_TYPE}, native ${ENGINE_NATIVE}, tests ${ENGINE_BUILD_TESTS}, commit ${ENGINE_GIT_COMMIT}")
 
-add_executable(test_growth tests/test_growth.c)
-target_link_libraries(test_growth PRIVATE engine)
-add_test(NAME growth COMMAND test_growth)
+if(ENGINE_BUILD_TESTS)
+  enable_testing()
 
-add_executable(test_switched tests/test_switched.c)
-target_link_libraries(test_switched PRIVATE engine)
-add_test(NAME switched COMMAND test_switched)
+  function(engine_test name source)
+    add_executable(test_${name} tests/${source})
+    target_link_libraries(test_${name} PRIVATE engine ${ARGN})
+    add_test(NAME ${name} COMMAND test_${name})
+  endfunction()
 
-add_executable(test_shooting tests/test_shooting.c)
-target_link_libraries(test_shooting PRIVATE engine)
-add_test(NAME shooting COMMAND test_shooting)
+  engine_test(model            test_model.c)
+  engine_test(rk4              test_rk4.c)
+  engine_test(growth           test_growth.c)
+  engine_test(switched         test_switched.c)
+  engine_test(shooting         test_shooting.c)
+  engine_test(event            test_event.c)
+  engine_test(hysteresis       test_hysteresis.c)
+  engine_test(utkin_current    test_utkin_current.c)
+  engine_test(droop_sliding    test_droop_sliding.c)
+  engine_test(integral_sliding test_integral_sliding.c)
+  engine_test(smc_variants     test_smc_variants.c)
+  engine_test(cpp_interop      test_cpp_interop.cpp)
 
-add_executable(explore tests/explore.c)
-target_link_libraries(explore PRIVATE engine)
+  find_package(GSL QUIET)
+  if(GSL_FOUND)
+    engine_test(vs_gsl test_vs_gsl.c GSL::gsl)
+  else()
+    message(STATUS "engine: GSL not found, skipping test vs_gsl")
+  endif()
 
-add_executable(test_event tests/test_event.c)
-target_link_libraries(test_event PRIVATE engine)
-add_test(NAME event COMMAND test_event)
+  add_executable(explore tests/explore.c)
+  target_link_libraries(explore PRIVATE engine)
 
-add_executable(test_hysteresis tests/test_hysteresis.c)
-target_link_libraries(test_hysteresis PRIVATE engine)
-add_test(NAME hysteresis COMMAND test_hysteresis)
-
-
-add_executable(test_utkin_current tests/test_utkin_current.c)
-target_link_libraries(test_utkin_current PRIVATE engine)
-add_test(NAME utkin_current COMMAND test_utkin_current)
-
-add_executable(test_droop_sliding tests/test_droop_sliding.c)
-target_link_libraries(test_droop_sliding PRIVATE engine)
-add_test(NAME droop_sliding COMMAND test_droop_sliding)
-
-add_executable(test_integral_sliding tests/test_integral_sliding.c)
-target_link_libraries(test_integral_sliding PRIVATE engine)
-add_test(NAME integral_sliding COMMAND test_integral_sliding)
-
-find_package(GSL REQUIRED)
-add_executable(test_vs_gsl tests/test_vs_gsl.c)
-target_link_libraries(test_vs_gsl PRIVATE engine GSL::gsl)
-add_test(NAME vs_gsl COMMAND test_vs_gsl)
-
-add_executable(test_cpp_interop tests/test_cpp_interop.cpp)
-target_link_libraries(test_cpp_interop PRIVATE engine)
-add_test(NAME cpp_interop COMMAND test_cpp_interop)
-
-add_executable(test_smc_variants tests/test_smc_variants.c)
-target_link_libraries(test_smc_variants PRIVATE engine)
-add_test(NAME smc_variants COMMAND test_smc_variants)
+  set(DEFAULT_CFG ${CMAKE_CURRENT_SOURCE_DIR}/configs/default.cfg)
+  set(AT_48 "final SLIDE i = 6.250000000 A, v = 48.000000000 V")
+  add_test(NAME sim_boost_default COMMAND sim_boost ${DEFAULT_CFG} out=sim_boost_default.csv)
+  set_tests_properties(sim_boost_default PROPERTIES PASS_REGULAR_EXPRESSION "${AT_48}")
+  add_test(NAME sim_boost_from_zero COMMAND sim_boost ${DEFAULT_CFG} i0=0 v0=0 t_end=0.1 out=sim_boost_zero.csv)
+  set_tests_properties(sim_boost_from_zero PROPERTIES PASS_REGULAR_EXPRESSION "${AT_48}")
+  add_test(NAME sim_boost_rejects_typo COMMAND sim_boost Gdd=1)
+  set_tests_properties(sim_boost_rejects_typo PROPERTIES WILL_FAIL TRUE)
+endif()

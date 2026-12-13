@@ -74,3 +74,5 @@ t
 engine/build/
 __pycache__/
 .ipynb_checkpoints/
+results/
+logs/

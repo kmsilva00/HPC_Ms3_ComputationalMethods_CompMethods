@@ -1,0 +1,7 @@
+Gd=0.05 i0=6.25 v0=47 t_end=20e-3 every=100
+Gd=0.1 i0=6.25 v0=47 t_end=20e-3 every=100
+Gd=0.2 i0=6.25 v0=47 t_end=20e-3 every=100
+Gd=0.5 i0=6.25 v0=47 t_end=20e-3 every=100
+Gd=1 i0=6.25 v0=47 t_end=20e-3 every=100
+Gd=2 i0=6.25 v0=47 t_end=20e-3 every=100
+Gd=5 i0=6.25 v0=47 t_end=20e-3 every=100

@@ -32,8 +32,9 @@ static void parts(const SmcCtl *c, const double x[], double *A, double *B)
 {
     double a, b;
     iref_gradient(c, x, &a, &b);
-    const double E = c->p.Vdc, L = c->p.L, C = c->p.C, P = c->p.P;
-    *A = E / L + a * P / (C * x[1]) - b * (c->Vref - x[1]);
+    const double E = c->p.Vdc, L = c->p.L, C = c->p.C;
+    const double iload = boost_load_current(c->p.P, c->p.vmin, x[1]);
+    *A = E / L + a * iload / C - b * (c->Vref - x[1]);
     *B = -x[1] / L - a * x[0] / C;
 }
 
@@ -80,7 +81,7 @@ static int flow(double t, const double x[], double dxdt[], void *ctx)
     const SmcCtl *c = ctx;
     const double w = (c->mode == SMC_SLIDE) ? smc_w_eq(c, x) : (c->mode == SMC_OFF ? 1.0 : 0.0);
     dxdt[0] = (c->p.Vdc - w * x[1]) / c->p.L;
-    dxdt[1] = (w * x[0] - c->p.P / x[1]) / c->p.C;
+    dxdt[1] = (w * x[0] - boost_load_current(c->p.P, c->p.vmin, x[1])) / c->p.C;
     dxdt[2] = c->Vref - x[1];
     return 0;
 }

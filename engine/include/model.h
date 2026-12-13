@@ -6,22 +6,26 @@ extern "C" {
 #endif
 
 typedef struct {
-    double Vdc;  /* source voltage [V]          */
-    double L;    /* coil inductance [H]         */
-    double C;    /* capacitance [F]             */
-    double P;    /* constant-power load [W]     */
-    double D;    /* duty ratio: average of 1-u  */
+    double Vdc;
+    double L;
+    double C;
+    double P;
+    double D;
+    double vmin;
 } BoostParams;
 
-
-
 typedef struct {
-    double Vdc, L, C, P;  /* same meaningas above */
-    int u;                /* switch: 1 = coil to ground, 0 = coil to C */
+    double Vdc;
+    double L;
+    double C;
+    double P;
+    int u;
+    double vmin;
 } BoostSwitchedParams;
 
-int boost_switched_rhs(double t, const double x[], double dxdt[], void *params);
+double boost_load_current(double P, double vmin, double v);
 int boost_averaged_rhs(double t, const double x[], double dxdt[], void *params);
+int boost_switched_rhs(double t, const double x[], double dxdt[], void *params);
 
 #ifdef __cplusplus
 }
