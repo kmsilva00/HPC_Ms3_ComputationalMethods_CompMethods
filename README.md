@@ -5,6 +5,29 @@ controllers, lines, and constant-power loads. If validet than we will proceed to
 
 Reda · Kevin · Leonint — Computational Methods project
 
+## C engine
+
+The C engine includes switched boost and buck-boost models. Build and run
+the serial buck-boost droop simulation with:
+
+```bash
+cmake -S engine -B build-engine
+cmake --build build-engine
+ctest --test-dir build-engine --output-on-failure
+./build-engine/simulate_serial > buck_boost_16.csv
+```
+
+The example writes time, inductor current, capacitor voltage and switch state
+as CSV. `BoostSimulation` can be advanced to successive times; its RK4 steps
+stop at PWM edges. The duty argument is the fraction of a period with `u = 1`
+(unlike the averaged model's `D`, which is the fraction with `u = 0`).
+Initialize it with `boost_simulation_init`, check each `boost_simulation_advance`
+result, and release it with `boost_simulation_free` after successful
+initialization. An advance error leaves the last accepted state in place.
+The load model requires positive capacitor voltage. This is a serial building
+block for future event-driven parallelization, not yet a ROSS simulation.
+Building the engine tests requires GSL.
+
 ## Quick start
 
 ```bash

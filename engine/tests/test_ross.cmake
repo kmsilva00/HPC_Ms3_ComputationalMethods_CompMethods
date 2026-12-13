@@ -1,0 +1,50 @@
+file(MAKE_DIRECTORY "${TEST_DIR}")
+if(NOT DEFINED DURATION)
+  if(RANKS EQUAL 1)
+    set(DURATION 0.000155)
+    set(SAMPLES 32)
+  else()
+    set(DURATION 0.04)
+    set(SAMPLES 8001)
+  endif()
+endif()
+if(NOT DEFINED OUTPUT_NAME)
+  set(OUTPUT_NAME buck_boost_ross.csv)
+endif()
+set(serial_args)
+set(ross_args)
+if(NOT DEFINED CONVERTERS)
+  set(CONVERTERS 16)
+else()
+  list(APPEND ross_args "--converters=${CONVERTERS}")
+endif()
+list(APPEND serial_args "--converters=${CONVERTERS}" "--duration=${DURATION}")
+if(HETEROGENEOUS)
+  list(APPEND serial_args --heterogeneous)
+  list(APPEND ross_args --heterogeneous=1)
+endif()
+if(LOAD_STEP)
+  list(APPEND serial_args --load-step)
+  list(APPEND ross_args --load-step=1)
+endif()
+execute_process(COMMAND "${SERIAL_EXE}" ${serial_args}
+  WORKING_DIRECTORY "${TEST_DIR}"
+  OUTPUT_FILE "${TEST_DIR}/serial.csv"
+  RESULT_VARIABLE result)
+if(NOT result STREQUAL "0")
+  message(FATAL_ERROR "Serial simulation failed: ${result}")
+endif()
+execute_process(
+  COMMAND "${MPIEXEC}" "${NP_FLAG}" "${RANKS}" "${ROSS_EXE}"
+          "--synch=${SYNCH}" "--duration=${DURATION}" ${ross_args}
+  WORKING_DIRECTORY "${TEST_DIR}"
+  RESULT_VARIABLE result)
+if(NOT result STREQUAL "0")
+  message(FATAL_ERROR "ROSS simulation failed: ${result}")
+endif()
+execute_process(COMMAND "${COMPARE_EXE}" "${TEST_DIR}/serial.csv"
+                        "${TEST_DIR}/${OUTPUT_NAME}" "${SAMPLES}" "${CONVERTERS}"
+  RESULT_VARIABLE result)
+if(NOT result STREQUAL "0")
+  message(FATAL_ERROR "ROSS output comparison failed: ${result}")
+endif()

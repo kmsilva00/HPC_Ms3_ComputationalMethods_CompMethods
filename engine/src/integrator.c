@@ -1,8 +1,13 @@
 #include <stdlib.h>
+#include <stdint.h>
 #include "integrator.h"
 
 int rk4_work_alloc(RK4Work *w, int n)
 {
+    if (n < 1 || (size_t)n > SIZE_MAX / (5 * sizeof(double))) {
+        w->k1 = NULL;
+        return -1;
+    }
     w->n = n;
     w->k1 = malloc(5 * (size_t)n * sizeof(double));
     if (w->k1 == NULL) return -1;
