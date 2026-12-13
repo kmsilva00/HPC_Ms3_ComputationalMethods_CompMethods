@@ -54,6 +54,9 @@ add_executable(test_droop_sliding tests/test_droop_sliding.c)
 target_link_libraries(test_droop_sliding PRIVATE engine)
 add_test(NAME droop_sliding COMMAND test_droop_sliding)
 
+add_executable(test_integral_sliding tests/test_integral_sliding.c)
+target_link_libraries(test_integral_sliding PRIVATE engine)
+add_test(NAME integral_sliding COMMAND test_integral_sliding)
 
 find_package(GSL REQUIRED)
 add_executable(test_vs_gsl tests/test_vs_gsl.c)
