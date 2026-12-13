@@ -1,8 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
-project(hybrid_engine C)
+project(hybrid_engine C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)       # optimised build by default
 endif()
@@ -62,3 +65,7 @@ find_package(GSL REQUIRED)
 add_executable(test_vs_gsl tests/test_vs_gsl.c)
 target_link_libraries(test_vs_gsl PRIVATE engine GSL::gsl)
 add_test(NAME vs_gsl COMMAND test_vs_gsl)
+
+add_executable(test_cpp_interop tests/test_cpp_interop.cpp)
+target_link_libraries(test_cpp_interop PRIVATE engine)
+add_test(NAME cpp_interop COMMAND test_cpp_interop)

@@ -3,6 +3,10 @@
 
 #include "integrator.h"   /* rhs_fn */
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* A hybrid system in the sense of Goebel, Sanfelice and Teel:
      flow map  f : how x moves between events      -> flow
      flow set  C : where flowing is allowed         -> guard(t, x) < 0
@@ -16,5 +20,9 @@ typedef struct {
     void   (*jump)(double t, double x[], void *ctx);              /* g                       */
     void *ctx;
 } HybridSystem;
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
