@@ -56,11 +56,16 @@ int main(int argc, char **argv)
     x[1] = config_double(&cfg, "v0", 48.0);
     x[2] = config_double(&cfg, "z0", 0.0);
 
-    SimOptions opt;
+    SimOptions opt = {0};
     opt.dt         = config_double(&cfg, "dt", 2e-6);
     opt.t_end      = config_double(&cfg, "t_end", 20e-3);
     opt.event_tol  = config_double(&cfg, "event_tol", 1e-13);
     opt.max_events = config_long(&cfg, "max_events", 10000000);
+    opt.adaptive   = (int)config_long(&cfg, "adaptive", 0);
+    opt.atol       = config_double(&cfg, "atol", 1e-9);
+    opt.rtol       = config_double(&cfg, "rtol", 1e-9);
+    opt.h_min      = config_double(&cfg, "h_min", 1e-12);
+    opt.h_max      = config_double(&cfg, "h_max", 1e-4);
     const char *path = config_string(&cfg, "out", "trajectory.csv");
     const long every = config_long(&cfg, "every", 1);
 
@@ -90,8 +95,8 @@ int main(int argc, char **argv)
 
     if (status < 0) { fprintf(stderr, "out of memory\n"); return 1; }
     printf("commit %s\n", ENGINE_GIT_COMMIT);
-    printf("t_end %.6g s, %ld steps, %ld events, %ld guard evaluations, %.3f s cpu\n",
-           st.t, st.steps, st.events, st.guard_evals, cpu);
+    printf("t_end %.6g s, %ld steps, %ld rejected, %ld events, %ld guard evaluations, %.3f s cpu\n",
+           st.t, st.steps, st.rejected, st.events, st.guard_evals, cpu);
     printf("final %s i = %.9f A, v = %.9f V, z = %.9f\n", smc_mode_name(c.mode), x[0], x[1], x[2]);
     printf("wrote %ld rows to %s\n", out.rows, path);
     if (status == 1) { fprintf(stderr, "stopped: max_events reached\n"); return 3; }
