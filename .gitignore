@@ -79,3 +79,7 @@ __pycache__/
 # kevin stuff
 kevin_commands.md
 k_pplots/
+
+results/
+logs/
+.venv/
