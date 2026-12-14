@@ -45,8 +45,18 @@ target_link_libraries(test_event PRIVATE engine)
 add_test(NAME event COMMAND test_event)
 
 
-add_executable(droop_controller tests/droop_controller.cpp)
-target_link_libraries(droop_controller PRIVATE engine)
+add_executable(droop_controller_diverging tests/droop_controller_diverging.cpp)
+target_link_libraries(droop_controller_diverging PRIVATE engine)
+
+add_executable(droop_controller_eigenvalues_valuesofk tests/droop_controller_eigenvalues_valuesofk.cpp)
+target_link_libraries(droop_controller_eigenvalues_valuesofk PRIVATE engine)
+
+
+add_executable(droop_controller_stability_for_different_k tests/droop_controller_stability_for_different_k.cpp)
+target_link_libraries(droop_controller_stability_for_different_k PRIVATE engine)
+
+add_executable(droop_controller_spiral tests/droop_controller_spiral.cpp)
+target_link_libraries(droop_controller_spiral PRIVATE engine)
 
 
 find_package(GSL REQUIRED)

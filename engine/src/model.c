@@ -25,4 +25,3 @@ int boost_switched_rhs(double t, const double x[], double dxdt[], void *params){
         dxdt[1] = (s * iL - p->P / vC) / p->C;
         return 0;
 }
-

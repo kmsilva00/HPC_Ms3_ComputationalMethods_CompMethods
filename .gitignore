@@ -74,3 +74,8 @@ t
 engine/build/
 __pycache__/
 .ipynb_checkpoints/
+.vscode/
+
+# kevin stuff
+kevin_commands.md
+k_pplots/
